@@ -3176,22 +3176,6 @@
       letter-spacing: .02em
     }
 
-    .app-version {
-      flex-shrink: 0;
-      font-size: .72rem;
-      font-weight: 800;
-      letter-spacing: .04em;
-      color: var(--muted, #94a3b8);
-      border: 1px solid rgba(148, 163, 184, .35);
-      border-radius: 999px;
-      padding: .08rem .5rem;
-      line-height: 1.45
-    }
-
-    .pres-header .app-version {
-      margin-right: auto
-    }
-
     [data-theme="light"] .text-sky-200,
     [data-theme="light"] .text-sky-300,
     [data-theme="light"] .text-cyan-300,
@@ -3891,7 +3875,6 @@
         <h1 id="page-title"
           class="text-xl md:text-2xl font-extrabold text-slate-100 focus:outline-none focus:ring-2 focus:ring-cyan-400/50 rounded px-1"
           contenteditable="true" title="點擊即可編輯標題">段考時程表</h1>
-        <span class="app-version" data-app-version title="段考時程表版本">v2.1.0</span>
       </div>
       <div class="flex flex-wrap items-center gap-2 flex-1 min-w-0">
         <div class="flex flex-wrap items-center gap-2 flex-shrink-0">
@@ -4281,7 +4264,6 @@
   <div id="presentation-overlay" class="hidden fixed inset-0 z-[60] bg-slate-950 text-slate-100" data-pres-level="2">
     <div class="pres-layout">
       <div id="present-toolbar" class="pres-header">
-        <span class="app-version" data-app-version title="段考時程表版本">v2.1.0</span>
         <button type="button" id="btn-close-present" class="pres-full-mode-btn" title="完整模式，回到設定與排程畫面（Esc 或 X）"
           aria-label="完整模式">
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -6328,8 +6310,7 @@
     }
     function applyAppVersion() {
       const label = 'v' + APP_VERSION;
-      document.documentElement.dataset.appVersion = APP_VERSION;
-      document.querySelectorAll('[data-app-version]').forEach(node => { node.textContent = label; });
+      document.querySelectorAll('span[data-app-version]').forEach(node => { node.textContent = label; });
     }
     function init() {
       applyAppVersion();
