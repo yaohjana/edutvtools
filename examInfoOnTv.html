@@ -5307,6 +5307,7 @@
     }
     function stopMessagesAutoSync() {
       if (messagesSyncTimer) {
+        clearTimeout(messagesSyncTimer);
         clearInterval(messagesSyncTimer);
         messagesSyncTimer = null;
       }
@@ -5314,7 +5315,11 @@
     function startMessagesAutoSync() {
       stopMessagesAutoSync();
       syncBroadcastMessages().catch(() => { });
-      messagesSyncTimer = setInterval(() => { syncBroadcastMessages().catch(() => { }); }, MESSAGE_SYNC_INTERVAL_MS);
+      const delay = MESSAGE_SYNC_INTERVAL_MS + Math.floor(Math.random() * 15000);
+      messagesSyncTimer = setTimeout(() => {
+        syncBroadcastMessages().catch(() => { });
+        messagesSyncTimer = setInterval(() => { syncBroadcastMessages().catch(() => { }); }, MESSAGE_SYNC_INTERVAL_MS);
+      }, delay);
     }
     function updateBroadcastDisplay(now) {
       const t = now || new Date();
@@ -5527,27 +5532,34 @@
       }
       return Object.keys(settings).length ? settings : null;
     }
-    async function fetchGvizFromUrl(apiUrl) {
+    let gvizRequestSeq = 0;
+    function isRetryableGvizError(error) {
+      const msg = String(error?.message || '');
+      return /逾時|無法讀取試算表|temporary|backend|internal error|try again|quota|rate/i.test(msg);
+    }
+    function withGvizResponseHandler(apiUrl, cbName) {
+      const tqx = encodeURIComponent(`out:json;responseHandler:${cbName}`);
+      if (/[?&]tqx=/.test(apiUrl)) return apiUrl.replace(/([?&])tqx=[^&]*/, `$1tqx=${tqx}`);
+      return `${apiUrl}${apiUrl.includes('?') ? '&' : '?'}tqx=${tqx}`;
+    }
+    function fetchGvizFromUrlOnce(apiUrl) {
       return new Promise((resolve, reject) => {
+        const cbName = `__edutvGviz_${++gvizRequestSeq}`;
         const script = document.createElement('script');
-        const timeoutId = setTimeout(() => {
-          finish(new Error('讀取試算表逾時，請稍後再試。'));
-        }, 20000);
         let settled = false;
-        let prevHandler;
+        let timeoutId = 0;
         function finish(err, result) {
           if (settled) return;
           settled = true;
           clearTimeout(timeoutId);
+          script.onerror = null;
           script.remove();
-          if (prevHandler) window.google.visualization.Query.setResponse = prevHandler;
           if (err) reject(err); else resolve(result);
+          setTimeout(() => { try { delete window[cbName]; } catch { window[cbName] = undefined; } }, 60000);
         }
-        window.google = window.google || {};
-        window.google.visualization = window.google.visualization || {};
-        window.google.visualization.Query = window.google.visualization.Query || {};
-        prevHandler = window.google.visualization.Query.setResponse;
-        window.google.visualization.Query.setResponse = (json) => {
+        timeoutId = setTimeout(() => finish(new Error('讀取試算表逾時，請稍後再試。')), 15000);
+        window[cbName] = (json) => {
+          if (settled) return;
           try {
             if (!json || json.status === 'error') {
               const msg = json?.errors?.[0]?.detailed_message || json?.errors?.[0]?.message || '試算表查詢失敗。';
@@ -5556,10 +5568,24 @@
             finish(null, json);
           } catch (e) { finish(e); }
         };
+        script.async = true;
         script.onerror = () => finish(new Error('無法讀取試算表，請確認網路連線並將試算表設為「知道連結者可檢視」。'));
-        script.src = apiUrl;
+        script.src = withGvizResponseHandler(apiUrl, cbName);
         document.head.appendChild(script);
       });
+    }
+    async function fetchGvizFromUrl(apiUrl) {
+      let lastError;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          return await fetchGvizFromUrlOnce(apiUrl);
+        } catch (error) {
+          lastError = error;
+          if (attempt === 1 || !isRetryableGvizError(error)) throw error;
+          await new Promise(resolve => setTimeout(resolve, 800 + Math.floor(Math.random() * 1200)));
+        }
+      }
+      throw lastError;
     }
     async function fetchScheduleFromSheets(url) {
       const { spreadsheetId, gid } = parseSheetsUrl(url);
@@ -5647,6 +5673,7 @@
     }
     function stopSheetsAutoSync() {
       if (sheetsAutoSyncTimer) {
+        clearTimeout(sheetsAutoSyncTimer);
         clearInterval(sheetsAutoSyncTimer);
         sheetsAutoSyncTimer = null;
       }
@@ -5657,7 +5684,12 @@
       const intervalMin = getSheetsSyncIntervalMin();
       const url = localStorage.getItem(SHEETS_LS_KEYS.url) || getDefaultSheetsUrl();
       if (!autoSync || !url || intervalMin <= 0) return;
-      sheetsAutoSyncTimer = setInterval(() => { syncFromGoogleSheets({ manual: false }); }, intervalMin * 60 * 1000);
+      const period = intervalMin * 60 * 1000;
+      const delay = period + Math.floor(Math.random() * 20000);
+      sheetsAutoSyncTimer = setTimeout(() => {
+        syncFromGoogleSheets({ manual: false });
+        sheetsAutoSyncTimer = setInterval(() => { syncFromGoogleSheets({ manual: false }); }, period);
+      }, delay);
     }
     async function syncFromGoogleSheets({ manual = false } = {}) {
       const urlInput = el('sheets-url-input');
